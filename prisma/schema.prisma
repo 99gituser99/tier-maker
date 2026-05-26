@@ -1,0 +1,36 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Game {
+  id        String    @id @default(cuid())
+  title     String?
+  filename  String    @unique
+  createdAt DateTime  @default(now())
+  tierItem  TierItem?
+}
+
+model Tier {
+  id       String     @id @default(cuid())
+  name     String
+  position Int
+  items    TierItem[]
+
+  @@index([position])
+}
+
+model TierItem {
+  id       String   @id @default(cuid())
+  gameId   String   @unique
+  tierId   String?
+  position Int
+  game     Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  tier     Tier?    @relation(fields: [tierId], references: [id], onDelete: SetNull)
+
+  @@index([tierId, position])
+}

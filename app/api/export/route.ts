@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+import { exportTierList } from "@/lib/board-service";
+import { createErrorResponse } from "@/lib/route-utils";
+
+export async function GET() {
+  try {
+    const payload = await exportTierList();
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Content-Disposition": `attachment; filename="tier-list-${new Date()
+          .toISOString()
+          .slice(0, 10)}.json"`,
+      },
+    });
+  } catch (error) {
+    return createErrorResponse(error, 500);
+  }
+}
