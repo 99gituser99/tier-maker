@@ -452,13 +452,13 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   }
 
   function handleDeleteGame(game: BoardGame) {
-    // const confirmed = window.confirm(
-    //   `Видалити гру "${game.title ?? game.filename}"? Зображення також буде видалено з папки /pictures.`,
-    // );
+    const confirmed = window.confirm(
+      `Видалити гру "${game.title ?? game.filename}"?`,
+    );
 
-    // if (!confirmed) {
-    //   return;
-    // }
+    if (!confirmed) {
+      return;
+    }
 
     const previousSnapshot = snapshot;
     const sourceLaneId = findLaneIdForGame(snapshot, game.id);
