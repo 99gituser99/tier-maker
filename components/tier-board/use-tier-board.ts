@@ -287,6 +287,26 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   }
 
   function handleRenameTier(tierId: string, name: string) {
+    const tier = snapshot.tiers.find((entry) => entry.id === tierId);
+
+    if (!tier) {
+      return;
+    }
+
+    updateTier(tierId, { name, color: tier.color });
+  }
+
+  function handleTierColorChange(tierId: string, color: string) {
+    const tier = snapshot.tiers.find((entry) => entry.id === tierId);
+
+    if (!tier) {
+      return;
+    }
+
+    updateTier(tierId, { name: tier.name, color });
+  }
+
+  function updateTier(tierId: string, update: { name: string; color: string }) {
     const previousSnapshot = snapshot;
     const nextSnapshot = {
       ...snapshot,
@@ -294,7 +314,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
         tier.id === tierId
           ? {
               ...tier,
-              name,
+              ...update,
             }
           : tier,
       ),
@@ -309,7 +329,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify(update),
         }),
     });
   }
@@ -504,6 +524,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     handleExport,
     handleImportSelection,
     handleRenameTier,
+    handleTierColorChange,
     handleSyncPictures,
     handleUploadSelection,
     importInputRef,

@@ -1,53 +1,55 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { NextResponse } from "next/server";
-import { getImageContentType, picturesDirectory, sanitizeFilename } from "@/lib/pictures";
+import { getCover } from "@/lib/blob";
+import { getGameCoverUrl } from "@/lib/board-service";
+import { requireApiSession } from "@/lib/auth";
 import { createErrorResponse } from "@/lib/route-utils";
 
 export async function GET(
-  _request: Request,
-  context: {
-    params: Promise<{
-      filename: string;
-    }>;
-  },
+  request: Request,
+  context: { params: Promise<{ filename: string }> },
 ) {
-  try {
-    const { filename } = await context.params;
-    const safeFilename = sanitizeFilename(decodeURIComponent(filename));
+  const authorization = requireApiSession(request);
 
-    if (!safeFilename) {
-      return NextResponse.json(
-        {
-          error: "Некоректна назва файлу.",
-        },
-        {
-          status: 400,
-        },
-      );
+  if ("error" in authorization) {
+    return authorization.error;
+  }
+
+  try {
+    const { filename: gameId } = await context.params;
+
+    if (!gameId) {
+      return NextResponse.json({ error: "РќРµРєРѕСЂРµРєС‚РЅР° РЅР°Р·РІР° С„Р°Р№Р»Сѓ." }, { status: 400 });
     }
 
-    const filePath = path.join(picturesDirectory, safeFilename);
-    const file = await fs.readFile(filePath);
+    const coverUrl = await getGameCoverUrl(gameId);
 
-    return new NextResponse(file, {
+    if (!coverUrl) {
+      return NextResponse.json({ error: "Р—РѕР±СЂР°Р¶РµРЅРЅСЏ РЅРµ Р·РЅР°Р№РґРµРЅРѕ." }, { status: 404 });
+    }
+
+    const cover = await getCover(coverUrl, request.headers.get("if-none-match") ?? undefined);
+
+    if (!cover) {
+      return NextResponse.json({ error: "Р—РѕР±СЂР°Р¶РµРЅРЅСЏ РЅРµ Р·РЅР°Р№РґРµРЅРѕ." }, { status: 404 });
+    }
+
+    const cacheHeaders = {
+      "Cache-Control": "private, no-cache",
+      ETag: cover.blob.etag,
+    };
+
+    if (cover.statusCode === 304) {
+      return new NextResponse(null, { status: 304, headers: cacheHeaders });
+    }
+
+    return new NextResponse(cover.stream, {
       headers: {
-        "Content-Type": getImageContentType(safeFilename),
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": cover.blob.contentType,
+        "Content-Length": String(cover.blob.size),
+        ...cacheHeaders,
       },
     });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return NextResponse.json(
-        {
-          error: "Зображення не знайдено.",
-        },
-        {
-          status: 404,
-        },
-      );
-    }
-
     return createErrorResponse(error, 500);
   }
 }

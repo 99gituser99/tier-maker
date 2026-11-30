@@ -2,11 +2,13 @@ export type BoardGame = {
   id: string;
   title: string | null;
   filename: string;
+  coverUrl: string | null;
 };
 
 export type BoardTier = {
   id: string;
   name: string;
+  color: string;
   position: number;
   items: BoardGame[];
 };
@@ -24,6 +26,7 @@ export type ExportGame = {
   id: string;
   title: string | null;
   filename: string;
+  coverUrl?: string | null;
   createdAt: string;
 };
 
@@ -31,6 +34,7 @@ export type ExportTier = {
   id: string;
   name: string;
   position: number;
+  color?: string;
 };
 
 export type ExportTierItem = {

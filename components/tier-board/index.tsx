@@ -3,6 +3,7 @@
 
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { ToolbarButton } from "./toolbar-button";
 import { TierRow } from "./tier-row";
 import type { TierBoardProps } from "./types";
@@ -23,6 +24,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
     handleExport,
     handleImportSelection,
     handleRenameTier,
+    handleTierColorChange,
     handleSyncPictures,
     handleUploadSelection,
     importInputRef,
@@ -38,8 +40,8 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
     <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-3 px-2 py-3 sm:px-3 lg:px-4">
       <section className="compact-topbar">
         <div className="compact-topbar__title">
-          <h1>1000+ відеоігор</h1>
-          <p>Локальний tier-maker з SQLite та папкою `/pictures`</p>
+          <ThemeToggle />
+          <h1>Tier-maker</h1>
         </div>
 
         <div className="compact-topbar__stats">
@@ -115,6 +117,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
                   key={tier.id}
                   tier={tier}
                   onRename={handleRenameTier}
+                  onColorChange={handleTierColorChange}
                   onDelete={handleDeleteTier}
                   onDeleteGame={handleDeleteGame}
                 />
@@ -135,7 +138,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
             <div className="game-card game-card--compact w-[84px] rotate-1 shadow-[0_14px_40px_rgba(15,23,42,0.2)]">
               <div className="game-card__image-wrap">
                 <img
-                  src={`/api/pictures/${encodeURIComponent(activeDrag.game.filename)}`}
+                  src={`/api/pictures/${encodeURIComponent(activeDrag.game.id)}`}
                   alt={activeDrag.game.title ?? activeDrag.game.filename}
                   className="game-card__image"
                 />

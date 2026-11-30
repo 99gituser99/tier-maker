@@ -67,7 +67,7 @@ export function DraggableGameCard({
       >
         <div className="game-card__image-wrap">
           <img
-            src={`/api/pictures/${encodeURIComponent(game.filename)}`}
+            src={`/api/pictures/${encodeURIComponent(game.id)}`}
             alt={game.title ?? game.filename}
             loading="lazy"
             decoding="async"

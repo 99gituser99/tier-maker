@@ -18,6 +18,15 @@ const bodyFont = Space_Grotesk({
   subsets: ["latin"],
 });
 
+const themeScript = `try {
+  const storedTheme = localStorage.getItem("tier-maker-theme");
+  const theme = storedTheme === "dark" || storedTheme === "light"
+    ? storedTheme
+    : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+} catch {}`;
+
 export const metadata: Metadata = {
   title: "Локальний Tier Maker",
   description: "Офлайн-редактор tier-листів на Next.js, Prisma, SQLite та локальній папці зображень.",
@@ -31,8 +40,12 @@ export default function RootLayout({
   return (
     <html
       lang="uk"
+      suppressHydrationWarning
       className={`${displayFont.variable} ${bodyFont.variable} ${monoFont.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

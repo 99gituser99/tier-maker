@@ -15,6 +15,7 @@ import { toGameDragId, toLaneDropId, toTierDragId } from "./utils";
 type TierRowProps = {
   tier: BoardTier;
   onRename: (tierId: string, name: string) => void;
+  onColorChange: (tierId: string, color: string) => void;
   onDelete: (tierId: string) => void;
   onDeleteGame: (game: BoardGame) => void;
 };
@@ -22,6 +23,7 @@ type TierRowProps = {
 export function TierRow({
   tier,
   onRename,
+  onColorChange,
   onDelete,
   onDeleteGame,
 }: TierRowProps) {
@@ -97,6 +99,13 @@ export function TierRow({
           }}
           className="tier-row-shell__input"
           aria-label={`Назва рівня ${tier.name}`}
+        />
+        <input
+          aria-label={`Колір рівня ${tier.name}`}
+          className="h-7 w-7 cursor-pointer rounded border border-black/15 bg-transparent p-0"
+          onChange={(event) => onColorChange(tier.id, event.currentTarget.value)}
+          type="color"
+          value={tier.color}
         />
         <div className="tier-row-shell__meta">
           <span>{tier.items.length} ігор</span>
