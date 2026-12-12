@@ -12,6 +12,8 @@ type UnrankedSectionProps = {
   search: string;
   onSearchChange: (value: string) => void;
   onDeleteGame: (game: BoardGame) => void;
+  onPreviewGame: (game: BoardGame) => void;
+  onRenameGame: (game: BoardGame) => void;
 };
 
 export function UnrankedSection({
@@ -19,6 +21,8 @@ export function UnrankedSection({
   search,
   onSearchChange,
   onDeleteGame,
+  onPreviewGame,
+  onRenameGame,
 }: UnrankedSectionProps) {
   const deferredSearch = useDeferredValue(search);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -145,6 +149,8 @@ export function UnrankedSection({
                   left: column * (cardWidth + gap),
                   width: cardWidth,
                 }}
+                onPreview={onPreviewGame}
+                onRename={onRenameGame}
               />
             );
           })}

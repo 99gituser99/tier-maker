@@ -2,7 +2,6 @@
 
 import {
   closestCorners,
-  getFirstCollision,
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
@@ -37,7 +36,8 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   const [search, setSearch] = useState("");
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
-  const lastOverIdRef = useRef<string | null>(null);
+  const dragRequestQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const dragMutationVersionRef = useRef(0);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -51,32 +51,66 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   );
 
   const collisionDetectionStrategy: CollisionDetection = (args) => {
-    const pointerCollisions = pointerWithin(args);
-
-    if (pointerCollisions.length > 0) {
-      const overId = getFirstCollision(pointerCollisions, "id");
-
-      if (overId) {
-        lastOverIdRef.current = String(overId);
-      }
-
-      return pointerCollisions;
+    if (args.pointerCoordinates) {
+      return pointerWithin(args);
     }
 
-    const fallbackCollisions = closestCorners(args);
-    const fallbackId = getFirstCollision(fallbackCollisions, "id");
-
-    if (fallbackId) {
-      lastOverIdRef.current = String(fallbackId);
-      return fallbackCollisions;
-    }
-
-    if (lastOverIdRef.current) {
-      return [{ id: lastOverIdRef.current }];
-    }
-
-    return [];
+    return closestCorners(args);
   };
+
+  function queueDragRequest<T>(request: () => Promise<T>) {
+    const queuedRequest = dragRequestQueueRef.current.then(request);
+
+    dragRequestQueueRef.current = queuedRequest.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    return queuedRequest;
+  }
+
+  async function reconcileDragMutation(mutationVersion: number) {
+    try {
+      const confirmedSnapshot = await requestJson<BoardSnapshot>("/api/state");
+
+      if (mutationVersion === dragMutationVersionRef.current) {
+        startTransition(() => {
+          setSnapshot(confirmedSnapshot);
+        });
+      }
+    } catch {
+      // The optimistic state remains visible until the next successful change or reload.
+    }
+  }
+
+  function applyOptimisticDragMutation({
+    nextSnapshot,
+    request,
+  }: {
+    nextSnapshot: BoardSnapshot;
+    request: () => Promise<unknown>;
+  }) {
+    const mutationVersion = ++dragMutationVersionRef.current;
+
+    startTransition(() => {
+      setSnapshot(nextSnapshot);
+      setErrorMessage(null);
+    });
+
+    void queueDragRequest(request)
+      .then(() => reconcileDragMutation(mutationVersion))
+      .catch((error) => {
+        if (mutationVersion === dragMutationVersionRef.current) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Не вдалося зберегти переміщення.",
+          );
+        }
+
+        return reconcileDragMutation(mutationVersion);
+      });
+  }
 
   async function applyOptimisticMutation<T>({
     previousSnapshot,
@@ -106,8 +140,6 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   }
 
   function handleDragStart(event: DragStartEvent) {
-    lastOverIdRef.current = null;
-
     const activeId = String(event.active.id);
     const activeData = event.active.data.current as { type?: string } | undefined;
 
@@ -145,9 +177,6 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
 
   function handleDragEnd(event: DragEndEvent) {
     setActiveDrag(null);
-    lastOverIdRef.current = event.over
-      ? String(event.over.id)
-      : lastOverIdRef.current;
 
     if (!event.over) {
       return;
@@ -163,15 +192,13 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
         return;
       }
 
-      const previousSnapshot = snapshot;
       const nextSnapshot = reorderTiersInSnapshot(
         snapshot,
         activeTierId,
         overTierId,
       );
 
-      void applyOptimisticMutation({
-        previousSnapshot,
+      applyOptimisticDragMutation({
         nextSnapshot,
         request: () =>
           requestJson<{ ok: true }>("/api/tiers/reorder", {
@@ -229,7 +256,6 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
       return;
     }
 
-    const previousSnapshot = snapshot;
     const nextSnapshot = moveGameInSnapshot(
       snapshot,
       gameId,
@@ -244,8 +270,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
       return;
     }
 
-    void applyOptimisticMutation({
-      previousSnapshot,
+    applyOptimisticDragMutation({
       nextSnapshot,
       request: () =>
         requestJson<{ ok: true }>("/api/items/move", {
@@ -512,6 +537,51 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     });
   }
 
+  async function handleRenameGame(gameId: string, title: string) {
+    const trimmedTitle = title.trim();
+
+    if (!trimmedTitle) {
+      setErrorMessage("Назва гри не може бути порожньою.");
+      return false;
+    }
+
+    const previousSnapshot = snapshot;
+    const nextSnapshot: BoardSnapshot = {
+      ...snapshot,
+      unranked: snapshot.unranked.map((game) =>
+        game.id === gameId ? { ...game, title: trimmedTitle } : game,
+      ),
+      tiers: snapshot.tiers.map((tier) => ({
+        ...tier,
+        items: tier.items.map((game) =>
+          game.id === gameId ? { ...game, title: trimmedTitle } : game,
+        ),
+      })),
+    };
+
+    startTransition(() => {
+      setSnapshot(nextSnapshot);
+      setErrorMessage(null);
+    });
+
+    try {
+      await requestJson<{ title: string }>(`/api/games/${gameId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title: trimmedTitle }),
+      });
+      return true;
+    } catch (error) {
+      setSnapshot(previousSnapshot);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Не вдалося змінити назву гри.",
+      );
+      return false;
+    }
+  }
+
   return {
     activeDrag,
     collisionDetectionStrategy,
@@ -524,6 +594,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     handleExport,
     handleImportSelection,
     handleRenameTier,
+    handleRenameGame,
     handleTierColorChange,
     handleSyncPictures,
     handleUploadSelection,

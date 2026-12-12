@@ -30,6 +30,29 @@ const themeScript = `try {
 export const metadata: Metadata = {
   title: "Локальний Tier Maker",
   description: "Офлайн-редактор tier-листів на Next.js, Prisma, SQLite та локальній папці зображень.",
+  icons: {
+    apple: [
+      {
+        url: "/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+    icon: [
+      {
+        url: "/favicon-32x32.png",
+        sizes: "32x32",
+        type: "image/png",
+      },
+      {
+        url: "/favicon-16x16.png",
+        sizes: "16x16",
+        type: "image/png",
+      },
+    ],
+    shortcut: "/favicon.ico",
+  },
+  manifest: "/site.webmanifest",
 };
 
 export default function RootLayout({

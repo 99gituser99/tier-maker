@@ -1,6 +1,6 @@
 "use client";
 
-import { useDroppable } from "@dnd-kit/core";
+import { useDndContext, useDroppable } from "@dnd-kit/core";
 import {
   SortableContext,
   rectSortingStrategy,
@@ -18,6 +18,8 @@ type TierRowProps = {
   onColorChange: (tierId: string, color: string) => void;
   onDelete: (tierId: string) => void;
   onDeleteGame: (game: BoardGame) => void;
+  onPreviewGame: (game: BoardGame) => void;
+  onRenameGame: (game: BoardGame) => void;
 };
 
 export function TierRow({
@@ -26,7 +28,10 @@ export function TierRow({
   onColorChange,
   onDelete,
   onDeleteGame,
+  onPreviewGame,
+  onRenameGame,
 }: TierRowProps) {
+  const { active } = useDndContext();
   const {
     attributes,
     listeners,
@@ -50,6 +55,12 @@ export function TierRow({
       laneId: tier.id,
     },
   });
+
+  const activeData = active?.data.current as
+    | { type?: string; laneId?: string }
+    | undefined;
+  const isReceivingGame =
+    activeData?.type === "game" && activeData.laneId !== tier.id;
 
   const containerStyle: CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -121,7 +132,7 @@ export function TierRow({
 
       <div
         ref={setLaneRef}
-        className={`tier-row-shell__lane ${isOver ? "tier-row-shell__lane--over" : ""}`}
+        className={`tier-row-shell__lane ${isOver && isReceivingGame ? "tier-row-shell__lane--over" : ""}`}
       >
         <SortableContext
           items={tier.items.map((game) => toGameDragId(game.id))}
@@ -140,6 +151,8 @@ export function TierRow({
                 style={{ width: 84 }}
                 compact
                 onDelete={onDeleteGame}
+                onPreview={onPreviewGame}
+                onRename={onRenameGame}
               />
             ))}
           </div>

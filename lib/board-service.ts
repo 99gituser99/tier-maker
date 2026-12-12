@@ -179,6 +179,30 @@ export async function deleteGame(gameId: string) {
   return getBoardSnapshot();
 }
 
+export async function updateGameTitle(gameId: string, title: string) {
+  const trimmedTitle = title.trim();
+
+  if (!trimmedTitle) {
+    throw new Error("Назва гри не може бути порожньою.");
+  }
+
+  if (trimmedTitle.length > 160) {
+    throw new Error("Назва гри занадто довга.");
+  }
+
+  const result = await sql(
+    getDatabase(),
+    "UPDATE games SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND tier_list_id = ?",
+    [trimmedTitle, gameId, DEFAULT_TIER_LIST_ID],
+  );
+
+  if (result.rowsAffected !== 1) {
+    throw new Error("Гру не знайдено.");
+  }
+
+  return trimmedTitle;
+}
+
 export async function getGameCoverUrl(gameId: string) {
   const result = await sql(getDatabase(), "SELECT cover_url FROM games WHERE id = ? AND tier_list_id = ?", [gameId, DEFAULT_TIER_LIST_ID]);
   return typeof result.rows[0]?.cover_url === "string" ? result.rows[0].cover_url : null;

@@ -13,6 +13,8 @@ type SortableGameCardProps = {
   index: number;
   style?: CSSProperties;
   onDelete: (game: BoardGame) => void;
+  onPreview: (game: BoardGame) => void;
+  onRename: (game: BoardGame) => void;
   compact?: boolean;
 };
 
@@ -22,6 +24,8 @@ export function SortableGameCard({
   index,
   style,
   onDelete,
+  onPreview,
+  onRename,
   compact = false,
 }: SortableGameCardProps) {
   const {
@@ -55,6 +59,38 @@ export function SortableGameCard({
         isDragging ? "opacity-40" : "opacity-100"
       }`}
     >
+      <div className="game-card__actions">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onPreview(game);
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          className="game-card__action"
+          aria-label={`Переглянути зображення ${game.title ?? game.filename}`}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" />
+            <circle cx="12" cy="12" r="2.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRename(game);
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          className="game-card__action"
+          aria-label={`Змінити назву ${game.title ?? game.filename}`}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m4 16.5-.7 4.2 4.2-.7L19 8.5 15.5 5 4 16.5Z" />
+            <path d="m13.8 6.7 3.5 3.5" />
+          </svg>
+        </button>
+      </div>
       <button
         type="button"
         onClick={(event) => {

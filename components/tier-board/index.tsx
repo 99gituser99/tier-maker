@@ -3,7 +3,10 @@
 
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
+import { useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import type { BoardGame } from "@/lib/types";
+import { GamePreviewModal, GameRenameModal } from "./game-modal";
 import { ToolbarButton } from "./toolbar-button";
 import { TierRow } from "./tier-row";
 import type { TierBoardProps } from "./types";
@@ -12,6 +15,8 @@ import { useTierBoard } from "./use-tier-board";
 import { toTierDragId } from "./utils";
 
 export function TierBoard({ initialSnapshot }: TierBoardProps) {
+  const [previewGame, setPreviewGame] = useState<BoardGame | null>(null);
+  const [renameGame, setRenameGame] = useState<BoardGame | null>(null);
   const {
     activeDrag,
     collisionDetectionStrategy,
@@ -24,6 +29,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
     handleExport,
     handleImportSelection,
     handleRenameTier,
+    handleRenameGame,
     handleTierColorChange,
     handleSyncPictures,
     handleUploadSelection,
@@ -40,7 +46,12 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
     <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-3 px-2 py-3 sm:px-3 lg:px-4">
       <section className="compact-topbar">
         <div className="compact-topbar__title">
-          <ThemeToggle />
+          <img
+            src="/android-chrome-192x192.png"
+            alt=""
+            aria-hidden="true"
+            className="h-9 w-9 rounded-md"
+          />
           <h1>Tier-maker</h1>
         </div>
 
@@ -70,6 +81,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
             label="Імпорт"
             onClick={() => importInputRef.current?.click()}
           />
+          <ThemeToggle />
         </div>
 
         {errorMessage ? <div className="compact-error">{errorMessage}</div> : null}
@@ -120,6 +132,8 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
                   onColorChange={handleTierColorChange}
                   onDelete={handleDeleteTier}
                   onDeleteGame={handleDeleteGame}
+                  onPreviewGame={setPreviewGame}
+                  onRenameGame={setRenameGame}
                 />
               ))}
             </div>
@@ -131,6 +145,8 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
           search={search}
           onSearchChange={setSearch}
           onDeleteGame={handleDeleteGame}
+          onPreviewGame={setPreviewGame}
+          onRenameGame={setRenameGame}
         />
 
         <DragOverlay dropAnimation={null}>
@@ -155,6 +171,20 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {previewGame ? (
+        <GamePreviewModal
+          game={previewGame}
+          onClose={() => setPreviewGame(null)}
+        />
+      ) : null}
+      {renameGame ? (
+        <GameRenameModal
+          game={renameGame}
+          onClose={() => setRenameGame(null)}
+          onSave={(title) => handleRenameGame(renameGame.id, title)}
+        />
+      ) : null}
     </div>
   );
 }
