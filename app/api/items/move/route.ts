@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { moveGame } from "@/lib/board-service";
+import { getBoardSnapshot, moveGame } from "@/lib/board-service";
 import { requireApiSession } from "@/lib/auth";
 import { createErrorResponse } from "@/lib/route-utils";
 
@@ -22,10 +22,9 @@ export async function POST(request: Request) {
     }
 
     await moveGame(payload.gameId, payload.tierId ?? null, payload.position);
+    const snapshot = await getBoardSnapshot();
 
-    return NextResponse.json({
-      ok: true,
-    });
+    return NextResponse.json(snapshot);
   } catch (error) {
     return createErrorResponse(error);
   }

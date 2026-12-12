@@ -51,11 +51,34 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   );
 
   const collisionDetectionStrategy: CollisionDetection = (args) => {
-    if (args.pointerCoordinates) {
-      return pointerWithin(args);
+    const collisions = args.pointerCoordinates
+      ? pointerWithin(args)
+      : closestCorners(args);
+    const activeData = args.active.data.current as { type?: string } | undefined;
+
+    if (activeData?.type !== "game") {
+      return collisions;
     }
 
-    return closestCorners(args);
+    const cardCollisions = collisions.filter((collision) => {
+      const collisionData = collision.data?.droppableContainer.data.current as
+        | { type?: string }
+        | undefined;
+
+      return collisionData?.type === "game";
+    });
+
+    if (cardCollisions.length > 0) {
+      return cardCollisions;
+    }
+
+    return collisions.filter((collision) => {
+      const collisionData = collision.data?.droppableContainer.data.current as
+        | { type?: string }
+        | undefined;
+
+      return collisionData?.type !== "tier";
+    });
   };
 
   function queueDragRequest<T>(request: () => Promise<T>) {
@@ -71,7 +94,9 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
 
   async function reconcileDragMutation(mutationVersion: number) {
     try {
-      const confirmedSnapshot = await requestJson<BoardSnapshot>("/api/state");
+      const confirmedSnapshot = await requestJson<BoardSnapshot>("/api/state", {
+        cache: "no-store",
+      });
 
       if (mutationVersion === dragMutationVersionRef.current) {
         startTransition(() => {
@@ -88,7 +113,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     request,
   }: {
     nextSnapshot: BoardSnapshot;
-    request: () => Promise<unknown>;
+    request: () => Promise<BoardSnapshot>;
   }) {
     const mutationVersion = ++dragMutationVersionRef.current;
 
@@ -98,7 +123,13 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     });
 
     void queueDragRequest(request)
-      .then(() => reconcileDragMutation(mutationVersion))
+      .then((confirmedSnapshot) => {
+        if (mutationVersion === dragMutationVersionRef.current) {
+          startTransition(() => {
+            setSnapshot(confirmedSnapshot);
+          });
+        }
+      })
       .catch((error) => {
         if (mutationVersion === dragMutationVersionRef.current) {
           setErrorMessage(
@@ -201,7 +232,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
       applyOptimisticDragMutation({
         nextSnapshot,
         request: () =>
-          requestJson<{ ok: true }>("/api/tiers/reorder", {
+          requestJson<BoardSnapshot>("/api/tiers/reorder", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -273,7 +304,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     applyOptimisticDragMutation({
       nextSnapshot,
       request: () =>
-        requestJson<{ ok: true }>("/api/items/move", {
+        requestJson<BoardSnapshot>("/api/items/move", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
