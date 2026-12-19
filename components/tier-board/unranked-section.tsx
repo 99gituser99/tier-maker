@@ -2,6 +2,7 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
+import type { DropMarker } from "./types";
 import type { BoardGame } from "@/lib/types";
 import { UNRANKED_LANE_ID } from "./constants";
 import { DraggableGameCard } from "./draggable-game-card";
@@ -11,6 +12,7 @@ type UnrankedSectionProps = {
   games: BoardGame[];
   search: string;
   onSearchChange: (value: string) => void;
+  marker: DropMarker;
   onDeleteGame: (game: BoardGame) => void;
   onPreviewGame: (game: BoardGame) => void;
   onRenameGame: (game: BoardGame) => void;
@@ -20,6 +22,7 @@ export function UnrankedSection({
   games,
   search,
   onSearchChange,
+  marker,
   onDeleteGame,
   onPreviewGame,
   onRenameGame,
@@ -140,6 +143,7 @@ export function UnrankedSection({
               <DraggableGameCard
                 key={game.id}
                 game={game}
+                insertAfter={marker?.gameId === game.id ? marker.after : undefined}
                 laneId={UNRANKED_LANE_ID}
                 index={actualIndex}
                 onDelete={onDeleteGame}

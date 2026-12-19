@@ -1,4 +1,4 @@
-import type { DragEndEvent } from "@dnd-kit/core";
+import { closestCorners, pointerWithin, type CollisionDetection } from "@dnd-kit/core";
 import type { BoardGame, BoardSnapshot } from "@/lib/types";
 import {
   GAME_PREFIX,
@@ -175,64 +175,65 @@ export function findGame(snapshot: BoardSnapshot, gameId: string) {
   return null;
 }
 
-export function resolveGameDestination(
-  snapshot: BoardSnapshot,
-  over: DragEndEvent["over"],
-) {
-  if (!over) {
-    return null;
-  }
+export function boardCollisions(snapshot: BoardSnapshot): CollisionDetection {
+  return (args) => {
+    const activeId = String(args.active.id);
+    const gameId = fromGameDragId(activeId);
+    const pointer = args.pointerCoordinates;
+    const hits = pointer ? pointerWithin(args) : closestCorners(args);
 
-  const overId = String(over.id);
-  const currentData = (over.data.current ?? {}) as {
-    type?: string;
-    laneId?: string;
-    gameId?: string;
-    tierId?: string;
-  };
-
-  const laneIdFromDrop = fromLaneDropId(overId);
-
-  if (laneIdFromDrop) {
-    return {
-      laneId: laneIdFromDrop,
-      index: getLaneItems(snapshot, laneIdFromDrop).length,
-    };
-  }
-
-  if (currentData.type === "lane" && currentData.laneId) {
-    return {
-      laneId: currentData.laneId,
-      index: getLaneItems(snapshot, currentData.laneId).length,
-    };
-  }
-
-  if (currentData.type === "game" && currentData.gameId) {
-    const laneId = currentData.laneId;
-
-    if (!laneId) {
-      return null;
+    if (!gameId) {
+      return hits.filter(({ id }) => fromTierDragId(String(id)));
+    }
+    if (!pointer) {
+      return hits.filter(({ id }) => {
+        const laneId = fromLaneDropId(String(id));
+        return laneId
+          ? getLaneItems(snapshot, laneId).length === 0
+          : Boolean(fromGameDragId(String(id)));
+      });
     }
 
-    return {
-      laneId,
-      index: getLaneItems(snapshot, laneId).findIndex(
-        (game) => game.id === currentData.gameId,
-      ),
-    };
-  }
+    // Only consider cards in the lane under the pointer, including its gaps.
+    const lane = hits.find(({ id }) => fromLaneDropId(String(id)));
+    if (!lane) return [];
+    const laneId = fromLaneDropId(String(lane.id))!;
+    let nearest: string | undefined;
+    let after = false;
+    let rowDistance = Infinity;
+    let columnDistance = Infinity;
 
-  const tierIdFromDrop = fromTierDragId(overId);
-  const tierIdFromData =
-    currentData.type === "tier" ? currentData.tierId : null;
-  const tierId = tierIdFromDrop ?? tierIdFromData;
+    for (const container of args.droppableContainers) {
+      const data = container.data.current;
+      if (data?.type !== "game" || data.laneId !== laneId) continue;
+      const rect = args.droppableRects.get(container.id);
+      if (!rect) continue;
 
-  if (tierId) {
-    return {
-      laneId: tierId,
-      index: getLaneItems(snapshot, tierId).length,
-    };
-  }
+      const dy = Math.max(rect.top - pointer.y, pointer.y - rect.bottom, 0);
+      const dx = pointer.x - (rect.left + rect.width / 2);
+      if (dy < rowDistance || (dy === rowDistance && Math.abs(dx) < columnDistance)) {
+        rowDistance = dy;
+        columnDistance = Math.abs(dx);
+        nearest = data.gameId;
+        after = dx > 0;
+      }
+    }
+    if (!nearest) return [lane];
 
-  return null;
+    const items = getLaneItems(snapshot, laneId);
+    const source = items.findIndex((game) => game.id === gameId);
+    const target = items.findIndex((game) => game.id === nearest);
+    if (target < 0) return [];
+    const slot = target + Number(after);
+    const index = slot - Number(source >= 0 && source < slot);
+
+    // rectSortingStrategy expects the final index after removing the active card.
+    if (source >= 0 && laneId !== UNRANKED_LANE_ID) {
+      return [{ id: toGameDragId(items[index].id) }];
+    }
+    return [{
+      id: toGameDragId(nearest),
+      data: { marker: { gameId: nearest, after }, index },
+    }];
+  };
 }

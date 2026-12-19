@@ -8,6 +8,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { CSSProperties } from "react";
+import type { DropMarker } from "./types";
 import type { BoardGame, BoardTier } from "@/lib/types";
 import { SortableGameCard } from "./sortable-game-card";
 import { toGameDragId, toLaneDropId, toTierDragId } from "./utils";
@@ -17,6 +18,7 @@ type TierRowProps = {
   onRename: (tierId: string, name: string) => void;
   onColorChange: (tierId: string, color: string) => void;
   onDelete: (tierId: string) => void;
+  marker: DropMarker;
   onDeleteGame: (game: BoardGame) => void;
   onPreviewGame: (game: BoardGame) => void;
   onRenameGame: (game: BoardGame) => void;
@@ -27,6 +29,7 @@ export function TierRow({
   onRename,
   onColorChange,
   onDelete,
+  marker,
   onDeleteGame,
   onPreviewGame,
   onRenameGame,
@@ -146,6 +149,7 @@ export function TierRow({
               <SortableGameCard
                 key={game.id}
                 game={game}
+                insertAfter={marker?.gameId === game.id ? marker.after : undefined}
                 laneId={tier.id}
                 index={index}
                 style={{ width: 84 }}

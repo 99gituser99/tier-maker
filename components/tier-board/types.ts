@@ -14,3 +14,5 @@ export type DragPreview =
       tier: BoardTier;
     }
   | null;
+
+export type DropMarker = { gameId: string; after: boolean } | null;

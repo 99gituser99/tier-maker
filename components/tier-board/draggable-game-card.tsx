@@ -1,8 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useDraggable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { useCombinedRefs } from "@dnd-kit/utilities";
 import type { CSSProperties } from "react";
 import type { BoardGame } from "@/lib/types";
 import { toGameDragId } from "./utils";
@@ -11,6 +11,7 @@ type DraggableGameCardProps = {
   game: BoardGame;
   laneId: string;
   index: number;
+  insertAfter?: boolean;
   style?: CSSProperties;
   onDelete: (game: BoardGame) => void;
   onPreview: (game: BoardGame) => void;
@@ -21,24 +22,21 @@ export function DraggableGameCard({
   game,
   laneId,
   index,
+  insertAfter,
   style,
   onDelete,
   onPreview,
   onRename,
 }: DraggableGameCardProps) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: toGameDragId(game.id),
-      data: {
-        type: "game",
-        gameId: game.id,
-        laneId,
-      },
-    });
+  const id = toGameDragId(game.id);
+  const data = { type: "game", gameId: game.id, laneId };
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } =
+    useDraggable({ id, data });
+  const { setNodeRef: setDropRef } = useDroppable({ id, data });
+  const setNodeRef = useCombinedRefs(setDragRef, setDropRef);
 
   const finalStyle: CSSProperties = {
     ...style,
-    transform: CSS.Translate.toString(transform),
     zIndex: isDragging ? 20 : undefined,
   };
 
@@ -46,6 +44,7 @@ export function DraggableGameCard({
     <article
       ref={setNodeRef}
       style={finalStyle}
+      data-insert-after={insertAfter}
       className={`game-card relative text-left ${isDragging ? "opacity-40" : "opacity-100"}`}
     >
       <div className="game-card__actions">
@@ -105,6 +104,7 @@ export function DraggableGameCard({
           <img
             src={`/api/pictures/${encodeURIComponent(game.id)}`}
             alt={game.title ?? game.filename}
+            draggable={false}
             loading="lazy"
             decoding="async"
             className="game-card__image"

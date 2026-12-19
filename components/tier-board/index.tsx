@@ -36,7 +36,9 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
     importInputRef,
     search,
     sensors,
-    setActiveDrag,
+    clearDrag,
+    handleDragOver,
+    marker,
     setSearch,
     snapshot,
     uploadInputRef,
@@ -107,9 +109,9 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
         collisionDetection={collisionDetectionStrategy}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
-        onDragCancel={() => {
-          setActiveDrag(null);
-        }}
+        onDragMove={handleDragOver}
+        onDragOver={handleDragOver}
+        onDragCancel={clearDrag}
       >
         <section className="compact-board">
           <div className="compact-board__header">
@@ -128,6 +130,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
                 <TierRow
                   key={tier.id}
                   tier={tier}
+                  marker={marker}
                   onRename={handleRenameTier}
                   onColorChange={handleTierColorChange}
                   onDelete={handleDeleteTier}
@@ -142,6 +145,7 @@ export function TierBoard({ initialSnapshot }: TierBoardProps) {
 
         <UnrankedSection
           games={snapshot.unranked}
+          marker={marker}
           search={search}
           onSearchChange={setSearch}
           onDeleteGame={handleDeleteGame}

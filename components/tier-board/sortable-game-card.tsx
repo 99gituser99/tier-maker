@@ -11,6 +11,7 @@ type SortableGameCardProps = {
   game: BoardGame;
   laneId: string;
   index: number;
+  insertAfter?: boolean;
   style?: CSSProperties;
   onDelete: (game: BoardGame) => void;
   onPreview: (game: BoardGame) => void;
@@ -22,6 +23,7 @@ export function SortableGameCard({
   game,
   laneId,
   index,
+  insertAfter,
   style,
   onDelete,
   onPreview,
@@ -55,6 +57,7 @@ export function SortableGameCard({
     <article
       ref={setNodeRef}
       style={finalStyle}
+      data-insert-after={insertAfter}
       className={`game-card relative text-left ${compact ? "game-card--compact" : ""} ${
         isDragging ? "opacity-40" : "opacity-100"
       }`}
@@ -116,6 +119,7 @@ export function SortableGameCard({
           <img
             src={`/api/pictures/${encodeURIComponent(game.id)}`}
             alt={game.title ?? game.filename}
+            draggable={false}
             loading="lazy"
             decoding="async"
             className="game-card__image"

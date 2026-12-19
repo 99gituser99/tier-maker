@@ -27,6 +27,18 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
+// Older boards can have missing or duplicate positions. Match the snapshot order.
+async function normalizeGamePositions(transaction: Transaction) {
+  await sql(transaction, `
+    WITH ranked AS (
+      SELECT id, ROW_NUMBER() OVER (PARTITION BY tier_id ORDER BY position, id) - 1 AS idx
+      FROM tier_list_games WHERE tier_list_id = ?
+    )
+    UPDATE tier_list_games AS item SET position = ranked.idx
+    FROM ranked WHERE item.id = ranked.id AND item.position <> ranked.idx
+  `, [DEFAULT_TIER_LIST_ID]);
+}
+
 async function ensureDefaultTierList(database: Database) {
   await sql(database, "INSERT INTO tier_lists (id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING", [DEFAULT_TIER_LIST_ID, DEFAULT_TIER_LIST_NAME]);
 }
@@ -48,7 +60,7 @@ export async function getBoardSnapshot(): Promise<BoardSnapshot> {
   await ensureDefaultTierList(database);
   const [tiersResult, gamesResult, statsResult] = await Promise.all([
     sql(database, "SELECT id, name, color, position FROM tiers WHERE tier_list_id = ? ORDER BY position", [DEFAULT_TIER_LIST_ID]),
-    sql(database, "SELECT tlg.tier_id, tlg.position, g.id, g.title, g.original_filename, g.cover_url FROM tier_list_games tlg JOIN games g ON g.id = tlg.game_id WHERE tlg.tier_list_id = ? ORDER BY tlg.tier_id, tlg.position", [DEFAULT_TIER_LIST_ID]),
+    sql(database, "SELECT tlg.tier_id, tlg.position, g.id, g.title, g.original_filename, g.cover_url FROM tier_list_games tlg JOIN games g ON g.id = tlg.game_id WHERE tlg.tier_list_id = ? ORDER BY tlg.tier_id, tlg.position, tlg.id", [DEFAULT_TIER_LIST_ID]),
     sql(database, "SELECT COUNT(*) AS database_count, SUM(CASE WHEN cover_url IS NOT NULL THEN 1 ELSE 0 END) AS cover_count FROM games WHERE tier_list_id = ?", [DEFAULT_TIER_LIST_ID]),
   ]);
   const itemsByTier = new Map<string, BoardGame[]>();
@@ -101,6 +113,7 @@ export async function updateTier(tierId: string, name: string, color: string) {
 
 export async function deleteTier(tierId: string) {
   await inWriteTransaction(async (transaction) => {
+    await normalizeGamePositions(transaction);
     const tierResult = await sql(transaction, "SELECT position FROM tiers WHERE id = ? AND tier_list_id = ?", [tierId, DEFAULT_TIER_LIST_ID]);
     const tier = tierResult.rows[0];
     if (!tier) throw new Error("Рівень не знайдено.");
@@ -123,6 +136,7 @@ export async function reorderTiers(tierIds: string[]) {
 export async function moveGame(gameId: string, tierId: string | null, position: number) {
   if (!Number.isInteger(position) || position < 0) throw new Error("Invalid game position.");
   await inWriteTransaction(async (transaction) => {
+    await normalizeGamePositions(transaction);
     const itemResult = await sql(transaction, "SELECT tier_id, position FROM tier_list_games WHERE game_id = ? AND tier_list_id = ?", [gameId, DEFAULT_TIER_LIST_ID]);
     const item = itemResult.rows[0];
     if (!item) throw new Error("Гру не знайдено.");
@@ -174,7 +188,10 @@ export async function deleteGame(gameId: string) {
   const gameResult = await sql(getDatabase(), "SELECT cover_url FROM games WHERE id = ? AND tier_list_id = ?", [gameId, DEFAULT_TIER_LIST_ID]);
   const game = gameResult.rows[0];
   if (!game) throw new Error("Гру не знайдено.");
-  await inWriteTransaction((transaction) => sql(transaction, "DELETE FROM games WHERE id = ? AND tier_list_id = ?", [gameId, DEFAULT_TIER_LIST_ID]));
+  await inWriteTransaction(async (transaction) => {
+    await sql(transaction, "DELETE FROM games WHERE id = ? AND tier_list_id = ?", [gameId, DEFAULT_TIER_LIST_ID]);
+    await normalizeGamePositions(transaction);
+  });
   if (typeof game.cover_url === "string") await deleteCover(game.cover_url);
   return getBoardSnapshot();
 }
@@ -236,6 +253,7 @@ export async function importTierList(payload: ImportPayload) {
     for (const game of games) await sql(transaction, "INSERT INTO games (id, tier_list_id, title, original_filename, cover_url, created_at) VALUES (?, ?, ?, ?, ?, ?)", [game.id, DEFAULT_TIER_LIST_ID, game.title, game.filename, game.coverUrl ?? null, game.createdAt]);
     for (const tier of tiers) await sql(transaction, "INSERT INTO tiers (id, tier_list_id, name, color, position) VALUES (?, ?, ?, ?, ?)", [tier.id, DEFAULT_TIER_LIST_ID, tier.name.slice(0, 100), tier.color ?? DEFAULT_TIER_COLOR, tier.position]);
     for (const item of items) await sql(transaction, "INSERT INTO tier_list_games (id, tier_list_id, game_id, tier_id, position) VALUES (?, ?, ?, ?, ?)", [item.id, DEFAULT_TIER_LIST_ID, item.gameId, item.tierId, item.position]);
+    await normalizeGamePositions(transaction);
   });
   return getBoardSnapshot();
 }

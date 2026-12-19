@@ -1,14 +1,13 @@
 "use client";
 
 import {
-  closestCorners,
   KeyboardSensor,
-  PointerSensor,
-  pointerWithin,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
-  type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
@@ -16,16 +15,17 @@ import { startTransition, useRef, useState, type ChangeEvent } from "react";
 import type { BoardGame, BoardSnapshot, BoardTier } from "@/lib/types";
 import { requestJson } from "./api";
 import { UNRANKED_LANE_ID } from "./constants";
-import type { DragPreview } from "./types";
+import type { DragPreview, DropMarker } from "./types";
 import {
+  boardCollisions,
   findGame,
   findLaneIdForGame,
   fromGameDragId,
+  fromLaneDropId,
   fromTierDragId,
   getLaneItems,
   moveGameInSnapshot,
   reorderTiersInSnapshot,
-  resolveGameDestination,
   updateLaneItems,
 } from "./utils";
 
@@ -40,46 +40,33 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   const dragMutationVersionRef = useRef(0);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(MouseSensor, {
       activationConstraint: {
         distance: 4,
       },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 180, tolerance: 6 },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
 
-  const collisionDetectionStrategy: CollisionDetection = (args) => {
-    const collisions = args.pointerCoordinates
-      ? pointerWithin(args)
-      : closestCorners(args);
-    const activeData = args.active.data.current as { type?: string } | undefined;
+  const collisionDetectionStrategy = boardCollisions(snapshot);
+  const [marker, setMarker] = useState<DropMarker>(null);
 
-    if (activeData?.type !== "game") {
-      return collisions;
-    }
+  function handleDragOver(event: DragMoveEvent) {
+    const next: DropMarker = event.collisions?.[0]?.data?.marker ?? null;
+    setMarker((current) =>
+      current?.gameId === next?.gameId && current?.after === next?.after ? current : next,
+    );
+  }
 
-    const cardCollisions = collisions.filter((collision) => {
-      const collisionData = collision.data?.droppableContainer.data.current as
-        | { type?: string }
-        | undefined;
-
-      return collisionData?.type === "game";
-    });
-
-    if (cardCollisions.length > 0) {
-      return cardCollisions;
-    }
-
-    return collisions.filter((collision) => {
-      const collisionData = collision.data?.droppableContainer.data.current as
-        | { type?: string }
-        | undefined;
-
-      return collisionData?.type !== "tier";
-    });
-  };
+  function clearDrag() {
+    setMarker(null);
+    setActiveDrag(null);
+  }
 
   function queueDragRequest<T>(request: () => Promise<T>) {
     const queuedRequest = dragRequestQueueRef.current.then(request);
@@ -117,10 +104,8 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   }) {
     const mutationVersion = ++dragMutationVersionRef.current;
 
-    startTransition(() => {
-      setSnapshot(nextSnapshot);
-      setErrorMessage(null);
-    });
+    setSnapshot(nextSnapshot);
+    setErrorMessage(null);
 
     void queueDragRequest(request)
       .then((confirmedSnapshot) => {
@@ -207,9 +192,10 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    setActiveDrag(null);
+    clearDrag();
 
-    if (!event.over) {
+    const hit = event.collisions?.[0];
+    if (!hit) {
       return;
     }
 
@@ -217,7 +203,7 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
 
     if (activeData?.type === "tier") {
       const activeTierId = fromTierDragId(String(event.active.id));
-      const overTierId = fromTierDragId(String(event.over.id));
+      const overTierId = fromTierDragId(String(hit.id));
 
       if (!activeTierId || !overTierId || activeTierId === overTierId) {
         return;
@@ -246,60 +232,27 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
       return;
     }
 
-    if (activeData?.type !== "game") {
-      return;
-    }
-
     const gameId = fromGameDragId(String(event.active.id));
 
     if (!gameId) {
       return;
     }
 
-    const sourceLaneId = findLaneIdForGame(snapshot, gameId);
+    const overId = String(hit.id);
+    const overGameId = fromGameDragId(overId);
+    const laneId = overGameId
+      ? findLaneIdForGame(snapshot, overGameId)
+      : fromLaneDropId(overId);
+    if (!laneId) return;
 
-    if (!sourceLaneId) {
-      return;
-    }
+    const items = getLaneItems(snapshot, laneId);
+    const index: number = hit.data?.index ?? (overGameId
+      ? items.findIndex((game) => game.id === overGameId)
+      : items.length);
+    if (index < 0 || items[index]?.id === gameId) return;
 
-    const rawDestination = resolveGameDestination(snapshot, event.over);
-
-    if (!rawDestination) {
-      return;
-    }
-
-    if (
-      sourceLaneId === UNRANKED_LANE_ID &&
-      rawDestination.laneId === UNRANKED_LANE_ID
-    ) {
-      return;
-    }
-
-    const destination =
-      rawDestination.laneId === UNRANKED_LANE_ID
-        ? {
-            laneId: UNRANKED_LANE_ID,
-            index: getLaneItems(snapshot, UNRANKED_LANE_ID).length,
-          }
-        : rawDestination;
-
-    if (!destination || destination.index < 0) {
-      return;
-    }
-
-    const nextSnapshot = moveGameInSnapshot(
-      snapshot,
-      gameId,
-      destination.laneId,
-      destination.index,
-    );
-    const nextIndex = getLaneItems(nextSnapshot, destination.laneId).findIndex(
-      (game) => game.id === gameId,
-    );
-
-    if (nextIndex < 0) {
-      return;
-    }
+    const nextSnapshot = moveGameInSnapshot(snapshot, gameId, laneId, index);
+    if (nextSnapshot === snapshot) return;
 
     applyOptimisticDragMutation({
       nextSnapshot,
@@ -311,11 +264,8 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
           },
           body: JSON.stringify({
             gameId,
-            tierId:
-              destination.laneId === UNRANKED_LANE_ID
-                ? null
-                : destination.laneId,
-            position: nextIndex,
+            tierId: laneId === UNRANKED_LANE_ID ? null : laneId,
+            position: index,
           }),
         }),
     });
@@ -632,7 +582,9 @@ export function useTierBoard(initialSnapshot: BoardSnapshot) {
     importInputRef,
     search,
     sensors,
-    setActiveDrag,
+    clearDrag,
+    handleDragOver,
+    marker,
     setSearch,
     snapshot,
     uploadInputRef,

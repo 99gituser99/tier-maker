@@ -353,6 +353,14 @@ button:disabled {
   padding: 0.2rem;
 }
 
+.game-card[data-insert-after="false"] {
+  box-shadow: inset 4px 0 #2b7cff;
+}
+
+.game-card[data-insert-after="true"] {
+  box-shadow: inset -4px 0 #2b7cff;
+}
+
 .game-card__delete {
   position: absolute;
   top: 0.18rem;
